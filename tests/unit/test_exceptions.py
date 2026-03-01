@@ -15,6 +15,7 @@ from src.evaluator.exceptions import (
     ScoringError,
     format_fatal_error,
     is_fatal_llm_error,
+    is_transient_llm_error,
 )
 
 
@@ -133,3 +134,63 @@ class TestFatalErrorDetection:
     def test_non_fatal_error_not_detected(self):
         exc = Exception("some random error")
         assert is_fatal_llm_error(exc) is False
+
+    def test_resource_exhausted_is_not_fatal(self):
+        """Resource exhausted (429) is transient, not fatal."""
+        exc = Exception("429 resource exhausted")
+        assert is_fatal_llm_error(exc) is False
+
+    def test_rate_limit_is_not_fatal(self):
+        """Rate limit is transient, not fatal."""
+        exc = Exception("rate limit exceeded, try again later")
+        assert is_fatal_llm_error(exc) is False
+
+    def test_too_many_requests_is_not_fatal(self):
+        """Too many requests is transient, not fatal."""
+        exc = Exception("too many requests")
+        assert is_fatal_llm_error(exc) is False
+
+
+class TestTransientErrorDetection:
+    """Tests for is_transient_llm_error."""
+
+    @pytest.mark.parametrize("error_msg", [
+        "resource exhausted",
+        "resource_exhausted",
+        "rate limit exceeded",
+        "rate_limit",
+        "too many requests",
+        "429 Too Many Requests",
+        "deadline exceeded",
+        "deadline_exceeded",
+        "504 Gateway Timeout",
+        "503 Service Unavailable",
+        "service unavailable",
+        "connection reset by peer",
+        "connection timed out",
+        "read timed out",
+        "request timeout",
+    ])
+    def test_transient_patterns_detected(self, error_msg: str):
+        exc = Exception(error_msg)
+        assert is_transient_llm_error(exc) is True
+
+    def test_fatal_error_is_not_transient(self):
+        """Fatal errors like invalid API key are NOT transient."""
+        exc = Exception("invalid api key")
+        assert is_transient_llm_error(exc) is False
+
+    def test_generic_error_is_not_transient(self):
+        """Generic errors without transient patterns are NOT transient."""
+        exc = Exception("some random error")
+        assert is_transient_llm_error(exc) is False
+
+    def test_case_insensitive_matching(self):
+        """Transient pattern matching is case-insensitive."""
+        exc = Exception("RESOURCE EXHAUSTED")
+        assert is_transient_llm_error(exc) is True
+
+    def test_billing_error_is_not_transient(self):
+        """Billing errors should NOT be transient."""
+        exc = Exception("credit balance is too low")
+        assert is_transient_llm_error(exc) is False

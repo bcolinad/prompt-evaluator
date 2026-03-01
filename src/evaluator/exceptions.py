@@ -80,7 +80,6 @@ _FATAL_PATTERNS: list[str] = [
     "billing",
     # Google / Vertex AI
     "quota exceeded",
-    "resource exhausted",
     "permission_denied",
     "403 forbidden",
     "401 unauthorized",
@@ -91,9 +90,26 @@ _FATAL_PATTERNS: list[str] = [
     "model not found",
     "connection refused",
     "failed to connect",
-    # General
+]
+
+# Patterns that indicate transient (retryable) errors — rate limits,
+# timeouts, and temporary service unavailability.
+_TRANSIENT_PATTERNS: list[str] = [
+    "resource exhausted",
+    "resource_exhausted",
     "rate limit",
+    "rate_limit",
     "too many requests",
+    "429",
+    "deadline exceeded",
+    "deadline_exceeded",
+    "504",
+    "503",
+    "service unavailable",
+    "connection reset",
+    "connection timed out",
+    "read timed out",
+    "timeout",
 ]
 
 
@@ -111,6 +127,23 @@ def is_fatal_llm_error(exc: Exception) -> bool:
     """
     error_str = str(exc).lower()
     return any(pattern in error_str for pattern in _FATAL_PATTERNS)
+
+
+def is_transient_llm_error(exc: Exception) -> bool:
+    """Return True if the exception indicates a transient, retryable error.
+
+    Transient errors include rate limits (429), deadline exceeded (504),
+    service unavailable (503), and connection timeouts.  These should be
+    retried with exponential backoff rather than treated as fatal.
+
+    Args:
+        exc: The exception caught from an LLM call.
+
+    Returns:
+        True if the call should be retried.
+    """
+    error_str = str(exc).lower()
+    return any(pattern in error_str for pattern in _TRANSIENT_PATTERNS)
 
 
 def format_fatal_error(exc: Exception) -> str:

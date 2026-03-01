@@ -1,7 +1,7 @@
 """Unit tests for the structured output helper."""
 
 import logging
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -13,6 +13,7 @@ from src.utils.structured_output import (
     _is_google_model,
     _is_ollama_model,
     _is_thinking_model,
+    invoke_plain_text,
     invoke_structured,
 )
 
@@ -694,3 +695,95 @@ class TestInvokeStructuredEmptyResultFallback:
         assert result is not None
         assert result.intent == "explain"
         assert result.response == "From typed block"
+
+
+class TestRetryOnTransientErrors:
+    """Tests verifying retry behavior on transient LLM errors (429/504)."""
+
+    @pytest.mark.asyncio
+    async def test_json_fallback_retries_on_429(self):
+        """_invoke_json_fallback retries on 429 resource exhausted."""
+        mock_prompt = MagicMock()
+
+        mock_llm = MagicMock()
+        type(mock_llm).__module__ = "langchain_google_genai.chat_models"
+
+        call_count = 0
+        mock_response = MagicMock()
+        mock_response.content = '{"intent": "explain", "response": "ok"}'
+
+        async def _side_effect(variables: dict) -> MagicMock:
+            nonlocal call_count
+            call_count += 1
+            if call_count < 2:
+                raise Exception("429 resource exhausted")
+            return mock_response
+
+        mock_chain = AsyncMock()
+        mock_chain.ainvoke = AsyncMock(side_effect=_side_effect)
+        mock_prompt.__or__ = MagicMock(return_value=mock_chain)
+
+        with patch("src.utils.structured_output.get_settings") as mock_settings:
+            mock_settings.return_value.llm_retry_max_attempts = 3
+            mock_settings.return_value.llm_retry_initial_wait = 0.01
+            mock_settings.return_value.llm_retry_max_wait = 0.02
+
+            result = await invoke_structured(mock_llm, mock_prompt, {}, FollowupLLMResponse)
+
+        assert result is not None
+        assert result.intent == "explain"
+        assert call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_plain_text_retries_on_504(self):
+        """invoke_plain_text retries on 504 deadline exceeded."""
+        mock_prompt = MagicMock()
+        mock_llm = MagicMock(spec=[])
+
+        call_count = 0
+        mock_response = MagicMock()
+        mock_response.content = "Rewritten prompt text"
+
+        async def _side_effect(variables: dict) -> MagicMock:
+            nonlocal call_count
+            call_count += 1
+            if call_count < 2:
+                raise Exception("504 DEADLINE_EXCEEDED")
+            return mock_response
+
+        mock_chain = AsyncMock()
+        mock_chain.ainvoke = AsyncMock(side_effect=_side_effect)
+        mock_prompt.__or__ = MagicMock(return_value=mock_chain)
+
+        with patch("src.utils.structured_output.get_settings") as mock_settings:
+            mock_settings.return_value.llm_retry_max_attempts = 3
+            mock_settings.return_value.llm_retry_initial_wait = 0.01
+            mock_settings.return_value.llm_retry_max_wait = 0.02
+
+            result = await invoke_plain_text(mock_llm, mock_prompt, {})
+
+        assert result == "Rewritten prompt text"
+        assert call_count == 2
+
+    @pytest.mark.asyncio
+    async def test_no_retry_on_fatal_error(self):
+        """Fatal errors (invalid API key) should not be retried."""
+        mock_prompt = MagicMock()
+
+        mock_llm = MagicMock()
+        type(mock_llm).__module__ = "langchain_google_genai.chat_models"
+
+        mock_chain = AsyncMock()
+        mock_chain.ainvoke = AsyncMock(side_effect=Exception("invalid api key"))
+        mock_prompt.__or__ = MagicMock(return_value=mock_chain)
+
+        with patch("src.utils.structured_output.get_settings") as mock_settings:
+            mock_settings.return_value.llm_retry_max_attempts = 3
+            mock_settings.return_value.llm_retry_initial_wait = 0.01
+            mock_settings.return_value.llm_retry_max_wait = 0.02
+
+            result = await invoke_structured(mock_llm, mock_prompt, {}, FollowupLLMResponse)
+
+        # Fatal error should not be retried, should return None (caught by outer except)
+        assert result is None
+        assert mock_chain.ainvoke.call_count == 1

@@ -24,6 +24,9 @@ from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, ValidationError
 
+from src.config import get_settings
+from src.utils.retry import llm_retry
+
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
@@ -174,7 +177,17 @@ async def _invoke_json_fallback(
     content = ""
     try:
         chain = prompt | llm
-        response = await chain.ainvoke(variables)
+        settings = get_settings()
+
+        @llm_retry(
+            max_attempts=settings.llm_retry_max_attempts,
+            initial_wait=settings.llm_retry_initial_wait,
+            max_wait=settings.llm_retry_max_wait,
+        )
+        async def _invoke_with_retry() -> object:
+            return await chain.ainvoke(variables)
+
+        response = await _invoke_with_retry()
         content = _extract_text_content(response)
 
         if not content:
@@ -252,7 +265,17 @@ async def invoke_structured(
     try:
         structured_llm = llm.with_structured_output(schema)
         chain = prompt | structured_llm
-        result = await chain.ainvoke(variables)
+        settings = get_settings()
+
+        @llm_retry(
+            max_attempts=settings.llm_retry_max_attempts,
+            initial_wait=settings.llm_retry_initial_wait,
+            max_wait=settings.llm_retry_max_wait,
+        )
+        async def _invoke_structured_with_retry() -> object:
+            return await chain.ainvoke(variables)
+
+        result = await _invoke_structured_with_retry()
         if isinstance(result, schema):
             if _is_empty_result(result, schema):
                 logger.warning(
@@ -308,7 +331,17 @@ async def invoke_plain_text(
     """
     try:
         chain = prompt | llm
-        response = await chain.ainvoke(variables)
+        settings = get_settings()
+
+        @llm_retry(
+            max_attempts=settings.llm_retry_max_attempts,
+            initial_wait=settings.llm_retry_initial_wait,
+            max_wait=settings.llm_retry_max_wait,
+        )
+        async def _invoke_with_retry() -> object:
+            return await chain.ainvoke(variables)
+
+        response = await _invoke_with_retry()
         content = _extract_text_content(response)
         return content.strip() if content else None
     except Exception as exc:

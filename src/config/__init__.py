@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     google_project: str = "example-project-1"
     google_location: str = "us-central1"
     google_thinking_budget: int = Field(
-        default=2048,
+        default=1024,
         description="Thinking token budget for Gemini 2.5 thinking models. "
         "Set to 0 to disable thinking, -1 for dynamic.",
     )
@@ -59,6 +59,20 @@ class Settings(BaseSettings):
     llm_request_timeout: float = Field(
         default=120.0,
         description="Request timeout in seconds for LLM API calls.",
+    )
+    llm_retry_max_attempts: int = Field(
+        default=4,
+        ge=1,
+        le=10,
+        description="Maximum number of retry attempts for transient LLM errors.",
+    )
+    llm_retry_initial_wait: float = Field(
+        default=1.0,
+        description="Initial wait time in seconds before first retry (exponential backoff).",
+    )
+    llm_retry_max_wait: float = Field(
+        default=30.0,
+        description="Maximum wait time in seconds between retries.",
     )
 
     # LangSmith

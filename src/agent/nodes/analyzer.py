@@ -24,7 +24,7 @@ from src.utils.llm_factory import get_llm
 from src.utils.structured_output import invoke_structured
 
 # Max concurrent chunk analysis calls to avoid rate-limiting
-_CHUNK_CONCURRENCY = 5
+_CHUNK_CONCURRENCY = 2
 
 logger = logging.getLogger(__name__)
 

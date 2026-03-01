@@ -12,6 +12,7 @@ from google import genai
 from google.genai import types as genai_types
 
 from src.config import get_settings
+from src.utils.retry import llm_retry
 
 logger = logging.getLogger(__name__)
 
@@ -60,20 +61,27 @@ def transcribe_audio(audio_data: bytes, mime_type: str) -> str:
         location=settings.google_location,
     )
 
-    response = client.models.generate_content(
-        model=settings.google_model,
-        contents=[
-            genai_types.Content(
-                role="user",
-                parts=[
-                    genai_types.Part.from_bytes(data=audio_data, mime_type=mime_type),
-                    genai_types.Part.from_text(
-                        text="Transcribe the audio above accurately. "
-                        "Return ONLY the transcription, no commentary."
-                    ),
-                ],
-            )
-        ],
+    @llm_retry(
+        max_attempts=settings.llm_retry_max_attempts,
+        initial_wait=settings.llm_retry_initial_wait,
+        max_wait=settings.llm_retry_max_wait,
     )
+    def _transcribe_with_retry() -> str:
+        resp = client.models.generate_content(
+            model=settings.google_model,
+            contents=[
+                genai_types.Content(
+                    role="user",
+                    parts=[
+                        genai_types.Part.from_bytes(data=audio_data, mime_type=mime_type),
+                        genai_types.Part.from_text(
+                            text="Transcribe the audio above accurately. "
+                            "Return ONLY the transcription, no commentary."
+                        ),
+                    ],
+                )
+            ],
+        )
+        return (resp.text or "").strip()
 
-    return (response.text or "").strip()
+    return _transcribe_with_retry()

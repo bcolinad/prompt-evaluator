@@ -794,7 +794,8 @@ prompt-evaluator/
 │       ├── example_formatter.py     # Markdown formatter for example prompt T.C.R.E.I. breakdowns
 │       ├── llm_factory.py          # Centralized LLM provider factory (Google Gemini + Anthropic Claude + Ollama)
 │       ├── langsmith_utils.py      # LangSmith client + feedback scoring helpers
-│       ├── structured_output.py    # invoke_structured() with automatic fallback
+│       ├── structured_output.py    # invoke_structured() with automatic fallback + retry
+│       ├── retry.py                # Tenacity-based retry with exponential backoff for transient LLM errors
 │       ├── chunking.py             # Adaptive section-boundary chunking
 │       ├── report_generator.py     # HTML audit report generator (Tailwind CSS)
 │       ├── local_storage.py        # Local filesystem storage client for Chainlit file uploads
@@ -915,6 +916,9 @@ make clean            # Remove __pycache__, .pytest_cache, coverage artifacts
 | `ANTHROPIC_MODEL` | `claude-sonnet-4-20250514` | Anthropic model ID |
 | `LLM_TEMPERATURE` | `0.0` | LLM temperature |
 | `LLM_MAX_TOKENS` | `16384` | Max tokens for LLM responses |
+| `LLM_RETRY_MAX_ATTEMPTS` | `4` | Max retry attempts for transient LLM errors (1-10) |
+| `LLM_RETRY_INITIAL_WAIT` | `1.0` | Initial backoff wait in seconds |
+| `LLM_RETRY_MAX_WAIT` | `30.0` | Maximum backoff wait in seconds |
 | `LANGCHAIN_TRACING_V2` | `true` | Enable LangSmith tracing |
 | `LANGCHAIN_API_KEY` | — | LangSmith API key |
 | `LANGCHAIN_PROJECT` | `professional-prompt-shaper` | LangSmith project name |
