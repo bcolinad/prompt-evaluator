@@ -37,10 +37,10 @@ dependencies = [
     "langchain-google-vertexai>=3.2.2",
     "langchain-community>=0.4.1",
     # Document processing
-    "pypdf>=4.0.0",
-    "docx2txt>=0.8",
-    "openpyxl>=3.1.0",
-    "python-pptx>=0.6.0",
+    "pypdf>=6.10.0",
+    "docx2txt>=0.9",
+    "openpyxl>=3.1.5",
+    "python-pptx>=1.0.2",
 ]
 
 [project.optional-dependencies]
@@ -54,8 +54,8 @@ dev = [
     "pre-commit>=4.0.0",
 ]
 ocr = [
-    "pdfplumber>=0.11.0",
-    "pymupdf>=1.24.0",
+    "pdfplumber>=0.11.9",
+    "pymupdf>=1.27.2.2",
 ]
 
 [build-system]
